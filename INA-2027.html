@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INA-2027 — шифратор</title>
+<style>
+:root{
+  --bg:#0a0e1a; --panel:#111a30; --panel2:#0d1424; --line:#22305a;
+  --txt:#dce6ff; --dim:#8ba0c8; --neon:#54f2d0; --neon2:#7b6cff; --pink:#ff6a9c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:16px/1.55 "PT Sans",Arial,sans-serif;display:flex;justify-content:center;padding:28px 14px}
+main{width:100%;max-width:780px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+h1{margin:0;font-size:34px;letter-spacing:3px;
+  background:linear-gradient(90deg,var(--neon),var(--neon2),var(--pink));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{margin:0 0 22px;color:var(--dim);font-size:14px;max-width:62ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px;
+  transition:border-color .2s}
+.card:hover{border-color:#31457d}
+.step{display:flex;align-items:center;gap:10px;margin:0 0 12px;color:var(--dim);
+  font-size:12px;letter-spacing:2px;text-transform:uppercase}
+.step b{color:var(--neon);font-size:14px}
+textarea,input[type=number]{width:100%;background:var(--panel2);color:var(--txt);
+  border:1px solid var(--line);border-radius:10px;padding:11px 12px;
+  font:15px/1.5 Consolas,"Courier New",monospace;resize:vertical}
+textarea{min-height:88px}
+textarea:focus,input:focus{outline:none;border-color:var(--neon)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.range{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;flex-wrap:wrap}
+.range input{width:92px;text-align:center}
+button{border:0;border-radius:10px;padding:11px 18px;font-size:15px;cursor:pointer;color:#fff;
+  background:linear-gradient(135deg,var(--neon2),#4130b5);transition:filter .15s,transform .15s}
+button:hover{filter:brightness(1.25)}
+button:active{transform:translateY(1px)}
+button:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
+button.ghost{background:var(--panel2);border:1px solid var(--line);color:var(--dim)}
+button.ghost:hover{color:var(--txt);border-color:var(--neon)}
+#status{min-height:22px;margin-top:10px;font-size:14px;color:var(--neon)}
+#status.err{color:var(--pink)}
+#map{margin-top:8px;font:13px/1.7 Consolas,monospace;color:var(--dim);word-break:break-word}
+.hint{color:var(--dim);font-size:13px;margin:12px 0 0}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 6px;font:13px Consolas,monospace}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+    <rect x="10" y="20" width="28" height="22" rx="4" stroke="url(#g)" stroke-width="2.5"/>
+    <path d="M16 20v-5a8 8 0 0 1 16 0v5" stroke="url(#g)" stroke-width="2.5"/>
+    <circle cx="24" cy="30" r="2.6" fill="#54f2d0"/>
+    <path d="M24 32.5v5" stroke="#54f2d0" stroke-width="2.5" stroke-linecap="round"/>
+    <defs><linearGradient id="g" x1="10" y1="10" x2="38" y2="42">
+      <stop offset="0" stop-color="#54f2d0"/><stop offset="1" stop-color="#7b6cff"/>
+    </linearGradient></defs>
+  </svg>
+  <h1>INA-2027</h1>
+</header>
+<p class="sub">Шифр с приватным ключом: у каждой буквы — свой сдвиг по Цезарю. Положительное число — сдвиг вперёд по алфавиту (А + 1 = Б), отрицательное — назад (З − 4 = Д). Алфавит — 33 буквы, считая Ё. Пробелы и знаки переносятся без изменений и ключ не тратят. Ключ обёрнут в маркеры ---PRIVATE KEY--- и ---END PRIVATE KEY--- — их можно копировать вместе с числами, расшифровка их поймёт.</p>
+
+<section class="card">
+  <div class="step"><b>Шаг 1</b> текст для шифрования</div>
+  <textarea id="text" placeholder="Введите текст..."></textarea>
+</section>
+
+<section class="card">
+  <div class="step"><b>Шаг 2</b> приватный ключ</div>
+  <div class="range">
+    <span>случайные сдвиги от</span>
+    <input type="number" id="min" value="1">
+    <span>до</span>
+    <input type="number" id="max" value="15">
+  </div>
+  <div class="row">
+    <button id="gen">Сгенерировать ключ под этот текст</button>
+  </div>
+  <textarea id="key" style="margin-top:12px" placeholder="---PRIVATE KEY---
+1 -3 2 5 -4
+---END PRIVATE KEY---"></textarea>
+  <div class="row">
+    <button id="enc">Зашифровать</button>
+    <button id="dec" class="ghost">Расшифровать</button>
+    <button id="ex" class="ghost">Пример из задания</button>
+  </div>
+</section>
+
+<section class="card">
+  <div class="step"><b>Результат</b></div>
+  <textarea id="out" readonly placeholder="Здесь появится шифр или расшифровка"></textarea>
+  <div class="row">
+    <button id="copy">Копировать результат</button>
+    <button id="copykey" class="ghost">Копировать ключ</button>
+    <button id="swap" class="ghost">Перенести в поле текста</button>
+  </div>
+  <div id="status"></div>
+  <div id="map"></div>
+  <p class="hint">Для расшифровки нужен тот же ключ: <kbd>БНГШД</kbd> + <kbd>1 -3 2 5 -4</kbd> → <kbd>АРБУЗ</kbd>. Ключ приватный — его нельзя показывать вместе с шифровкой.</p>
+</section>
+</main>
+
+<script>
+"use strict";
+const ALPH = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+const N = ALPH.length;
+const $ = id => document.getElementById(id);
+const statusBox = $("status"), mapBox = $("map");
+
+function status(msg, err){
+  statusBox.textContent = msg;
+  statusBox.classList.toggle("err", !!err);
+}
+
+function parseKey(str){
+  str = str.replace(/-{2,}\s*(?:END\s+)?PRIVA(?:TE|TY)\s+KEY\s*-{2,}/gi, " ");
+  const parts = str.trim().split(/[\s,]+/).filter(p => p.length);
+  if (!parts.length){
+    status("Ключ пустой — сгенерируйте его или впишите свой", true);
+    return null;
+  }
+  const nums = [];
+  for (const p of parts){
+    if (!/^-?\d+$/.test(p)){
+      status("В ключе встретилось не число: «" + p + "»", true);
+      return null;
+    }
+    nums.push(parseInt(p, 10));
+  }
+  return nums;
+}
+
+function run(dir){
+  mapBox.textContent = "";
+  const text = $("text").value;
+  if (!text.trim()){ status("Введите текст", true); return; }
+  const nums = parseKey($("key").value);
+  if (!nums) return;
+  let out = "", used = 0, map = [];
+  for (const ch of text){
+    const i = ALPH.indexOf(ch.toUpperCase());
+    if (i < 0){ out += ch; continue; }
+    const k = nums[used % nums.length];
+    const r = ALPH[((i + k*dir) % N + N) % N];
+    out += (ch === ch.toUpperCase() ? r : r.toLowerCase());
+    const s = k * dir;
+    map.push(ch + (s < 0 ? s : "+" + s) + "=" + r);
+    used++;
+  }
+  $("out").value = out;
+  mapBox.textContent = map.join("   ");
+  if (used > nums.length)
+    status("Ключ короче текста — числа пошли по кругу. Расшифровка тем же ключом сработает, но надёжнее генерировать ключ по длине текста.");
+  else
+    status(dir === 1 ? "Зашифровано" : "Расшифровано");
+}
+
+function genKey(){
+  let lo = parseInt($("min").value, 10), hi = parseInt($("max").value, 10);
+  if (isNaN(lo) || isNaN(hi)){ status("Границы диапазона — целые числа", true); return; }
+  if (lo > hi){
+    const t = lo; lo = hi; hi = t;
+    $("min").value = lo; $("max").value = hi;
+  }
+  const text = $("text").value;
+  if (!text.trim()){ status("Сначала введите текст — ключ делается по числу букв", true); return; }
+  let count = 0;
+  for (const ch of text) if (ALPH.includes(ch.toUpperCase())) count++;
+  const nums = [];
+  for (let i = 0; i < count; i++)
+    nums.push(lo + Math.floor(Math.random() * (hi - lo + 1)));
+  $("key").value = "---PRIVATE KEY---\n" + nums.join(" ") + "\n---END PRIVATE KEY---";
+  $("out").value = "";
+  mapBox.textContent = "";
+  status("Сгенерирован ключ на " + count + " букв, сдвиги от " + lo + " до " + hi + ".");
+}
+
+$("enc").addEventListener("click", () => run(1));
+$("dec").addEventListener("click", () => run(-1));
+$("gen").addEventListener("click", genKey);
+$("ex").addEventListener("click", () => {
+  $("text").value = "АРБУЗ";
+  $("key").value = "---PRIVATE KEY---\n1 -3 2 5 -4\n---END PRIVATE KEY---";
+  run(1);
+});
+$("swap").addEventListener("click", () => {
+  const v = $("out").value;
+  if (!v){ status("Пока нечего переносить", true); return; }
+  $("text").value = v;
+  $("out").value = "";
+  mapBox.textContent = "";
+  status("Результат перенесён в поле текста — жмите «Расшифровать» с тем же ключом");
+});
+function copyValue(getter, okMsg){
+  const v = getter();
+  if (!v){ status("Пока нечего копировать", true); return; }
+  const done = () => status(okMsg);
+  const fallback = () => { document.activeElement.blur(); const t = document.createElement("textarea");
+    t.value = v; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); done(); };
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(v).then(done, fallback);
+  else fallback();
+}
+$("copy").addEventListener("click", () => copyValue(() => $("out").value, "Скопировано"));
+$("copykey").addEventListener("click", () => copyValue(() => $("key").value, "Ключ скопирован вместе с маркерами"));
+</script>
+</body>
+</html>
