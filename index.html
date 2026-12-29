@@ -60,7 +60,7 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padd
   </svg>
   <h1>INA-2027</h1>
 </header>
-<p class="sub">Шифр с приватным ключом: у каждой буквы — свой сдвиг по Цезарю. Положительное число — сдвиг вперёд по алфавиту (А + 1 = Б), отрицательное — назад (З − 4 = Д). Алфавит — 33 буквы, считая Ё. Пробелы и знаки переносятся без изменений и ключ не тратят. Ключ обёрнут в маркеры ---PRIVATE KEY--- и ---END PRIVATE KEY--- — их можно копировать вместе с числами, расшифровка их поймёт.</p>
+<p class="sub">Шифр с приватным ключом: у каждой буквы — свой сдвиг по Цезарю. Положительное число — сдвиг вперёд по алфавиту (А + 1 = Б), отрицательное — назад (З − 4 = Д). Кириллица — алфавит из 33 букв, считая Ё; латиница — из 26 букв; смешанный текст шифруется обеими азбуками сразу. Пробелы и знаки переносятся без изменений и ключ не тратят. Ключ обёрнут в маркеры ---PRIVATE KEY--- и ---END PRIVATE KEY--- — их можно копировать вместе с числами, расшифровка их поймёт.</p>
 
 <section class="card">
   <div class="step"><b>Шаг 1</b> текст для шифрования</div>
@@ -104,107 +104,159 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padd
 
 <script>
 "use strict";
-const ALPH = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
-const N = ALPH.length;
+const RUS = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"; // 33 буквы
+const ENG = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";        // 26 букв
+const KEY_OPEN = "---PRIVATE KEY---";
+const KEY_CLOSE = "---END PRIVATE KEY---";
+
 const $ = id => document.getElementById(id);
-const statusBox = $("status"), mapBox = $("map");
 
-function status(msg, err){
-  statusBox.textContent = msg;
-  statusBox.classList.toggle("err", !!err);
+function setStatus(msg, isErr) {
+  const el = $("status");
+  el.textContent = msg;
+  el.classList.toggle("err", !!isErr);
 }
 
-function parseKey(str){
-  str = str.replace(/-{2,}\s*(?:END\s+)?PRIVA(?:TE|TY)\s+KEY\s*-{2,}/gi, " ");
-  const parts = str.trim().split(/[\s,]+/).filter(p => p.length);
-  if (!parts.length){
-    status("Ключ пустой — сгенерируйте его или впишите свой", true);
-    return null;
-  }
-  const nums = [];
-  for (const p of parts){
-    if (!/^-?\d+$/.test(p)){
-      status("В ключе встретилось не число: «" + p + "»", true);
-      return null;
-    }
-    nums.push(parseInt(p, 10));
-  }
-  return nums;
+function isLetter(ch) {
+  const up = ch.toUpperCase();
+  return RUS.includes(up) || ENG.includes(up);
 }
 
-function run(dir){
-  mapBox.textContent = "";
+function alphabetOf(up) {
+  return RUS.includes(up) ? RUS : ENG.includes(up) ? ENG : null;
+}
+
+// Ключ: массив чисел или строка (с обёрткой или без — поймёт и так, и так)
+function parseKey(str) {
+  return (str.match(/-?\d+/g) || []).map(Number);
+}
+
+function wrapKey(nums) {
+  return KEY_OPEN + "\n" + nums.join(" ") + "\n" + KEY_CLOSE;
+}
+
+function rndShift(lo, hi) {
+  lo = Math.max(1, lo);
+  hi = Math.min(hi, 32);
+  if (hi < lo) hi = lo;
+  return lo + Math.floor(Math.random() * (hi - lo + 1));
+}
+
+// Случайный ключ под конкретный текст: по числу на каждую букву,
+// с учётом диапазона из полей "от ... до"
+function generateKey(text, min, max) {
+  const keys = [];
+  for (const ch of text) {
+    const up = ch.toUpperCase();
+    if (RUS.includes(up)) keys.push(rndShift(min, Math.min(max, 32)));
+    else if (ENG.includes(up)) keys.push(rndShift(min, Math.min(max, 25)));
+  }
+  return keys;
+}
+
+// Общая логика шифрования и расшифровки.
+// sign = +1 — шифруем, sign = -1 — расшифровываем.
+function process(text, keyStr, sign) {
+  const keys = parseKey(keyStr);
+  const out = [];
+  const pairs = [];
+  let i = 0;
+  for (const ch of text) {
+    const up = ch.toUpperCase();
+    const abc = alphabetOf(up);
+    if (!abc) { out.push(ch); continue; }   // не буква — не трогаем и ключ не тратим
+    const len = abc.length;
+    const k = keys[i] || 0;
+    const idx = abc.indexOf(up);
+    const shifted = ((idx + sign * k) % len + len) % len;
+    const res = abc[shifted];
+    out.push(ch === up ? res : res.toLowerCase());
+    pairs.push((sign === 1 ? up + "→" + res : res + "→" + up) + " (" + (sign * k) + ")");
+    i++;
+  }
+  return { out: out.join(""), pairs, used: i };
+}
+
+function encrypt(text, keyStr) { return process(text, keyStr, +1); }
+function decrypt(text, keyStr) { return process(text, keyStr, -1); }
+
+// Основной сценарий: шифрование или расшифровка по кнопке
+function run(sign) {
   const text = $("text").value;
-  if (!text.trim()){ status("Введите текст", true); return; }
-  const nums = parseKey($("key").value);
-  if (!nums) return;
-  let out = "", used = 0, map = [];
-  for (const ch of text){
-    const i = ALPH.indexOf(ch.toUpperCase());
-    if (i < 0){ out += ch; continue; }
-    const k = nums[used % nums.length];
-    const r = ALPH[((i + k*dir) % N + N) % N];
-    out += (ch === ch.toUpperCase() ? r : r.toLowerCase());
-    const s = k * dir;
-    map.push(ch + (s < 0 ? s : "+" + s) + "=" + r);
-    used++;
+  const keyStr = $("key").value;
+  if (!text) { setStatus("Введите текст в поле выше", true); return; }
+  if (!parseKey(keyStr).length) {
+    setStatus(sign === 1 ? "Нет ключа: сгенерируйте или вставьте приватный ключ" : "Нет ключа: вставьте приватный ключ", true);
+    return;
   }
-  $("out").value = out;
-  mapBox.textContent = map.join("   ");
-  if (used > nums.length)
-    status("Ключ короче текста — числа пошли по кругу. Расшифровка тем же ключом сработает, но надёжнее генерировать ключ по длине текста.");
-  else
-    status(dir === 1 ? "Зашифровано" : "Расшифровано");
+  const r = process(text, keyStr, sign);
+  if (!r.used) { setStatus("В тексте нет букв — шифровать нечего", true); return; }
+  const letters = 0;
+  let letterCount = 0;
+  for (const ch of text) if (isLetter(ch)) letterCount++;
+  const nums = parseKey(keyStr).length;
+  if (nums < letterCount) {
+    setStatus("Ключ короче текста: чисел " + nums + ", а букв " + letterCount + " — сгенерируйте ключ заново", true);
+    return;
+  }
+  $("out").value = r.out;
+  $("map").textContent = r.pairs.slice(0, 40).join("  ·  ") + (r.pairs.length > 40 ? "  ·  …" : "");
+  const extra = nums - letterCount;
+  setStatus((sign === 1 ? "Зашифровано" : "Расшифровано") + ": букв " + r.used +
+    (extra > 0 ? ", лишних чисел в ключе: " + extra : ""));
 }
 
-function genKey(){
-  let lo = parseInt($("min").value, 10), hi = parseInt($("max").value, 10);
-  if (isNaN(lo) || isNaN(hi)){ status("Границы диапазона — целые числа", true); return; }
-  if (lo > hi){
-    const t = lo; lo = hi; hi = t;
-    $("min").value = lo; $("max").value = hi;
-  }
+$("gen").addEventListener("click", () => {
   const text = $("text").value;
-  if (!text.trim()){ status("Сначала введите текст — ключ делается по числу букв", true); return; }
-  let count = 0;
-  for (const ch of text) if (ALPH.includes(ch.toUpperCase())) count++;
-  const nums = [];
-  for (let i = 0; i < count; i++)
-    nums.push(lo + Math.floor(Math.random() * (hi - lo + 1)));
-  $("key").value = "---PRIVATE KEY---\n" + nums.join(" ") + "\n---END PRIVATE KEY---";
-  $("out").value = "";
-  mapBox.textContent = "";
-  status("Сгенерирован ключ на " + count + " букв, сдвиги от " + lo + " до " + hi + ".");
-}
+  if (!text) { setStatus("Сначала введите текст — ключ делается под конкретное сообщение", true); return; }
+  const min = parseInt($("min").value, 10), max = parseInt($("max").value, 10);
+  const keys = generateKey(text, isNaN(min) ? 1 : min, isNaN(max) ? 15 : max);
+  if (!keys.length) { setStatus("В тексте нет букв — ключу нечего делать", true); return; }
+  $("key").value = wrapKey(keys);
+  setStatus("Ключ сгенерирован: " + keys.length + " чисел на " + keys.length + " букв. Передавайте его НЕ вместе с шифровкой");
+});
 
-$("enc").addEventListener("click", () => run(1));
+$("enc").addEventListener("click", () => run(+1));
 $("dec").addEventListener("click", () => run(-1));
-$("gen").addEventListener("click", genKey);
+
 $("ex").addEventListener("click", () => {
   $("text").value = "АРБУЗ";
-  $("key").value = "---PRIVATE KEY---\n1 -3 2 5 -4\n---END PRIVATE KEY---";
-  run(1);
+  $("key").value = "1 -3 2 5 -4";
+  $("out").value = "";
+  $("map").textContent = "";
+  setStatus("Пример загружен: жмите «Зашифровать» — должно получиться БНГШД");
+});
+
+$("copy").addEventListener("click", () => {
+  if (!$("out").value) { setStatus("Пока нечего копировать — результата ещё нет", true); return; }
+  copyText($("out").value, "Шифр скопирован. Ключ — отдельно!");
+});
+$("copykey").addEventListener("click", () => {
+  if (!parseKey($("key").value).length) { setStatus("Ключ ещё не сгенерирован", true); return; }
+  copyText($("key").value, "Ключ скопирован. Помните: не вместе с шифровкой");
 });
 $("swap").addEventListener("click", () => {
-  const v = $("out").value;
-  if (!v){ status("Пока нечего переносить", true); return; }
-  $("text").value = v;
-  $("out").value = "";
-  mapBox.textContent = "";
-  status("Результат перенесён в поле текста — жмите «Расшифровать» с тем же ключом");
+  if (!$("out").value) { setStatus("Пока нечего переносить", true); return; }
+  $("text").value = $("out").value;
+  setStatus("Результат перенесён в поле текста");
 });
-function copyValue(getter, okMsg){
-  const v = getter();
-  if (!v){ status("Пока нечего копировать", true); return; }
-  const done = () => status(okMsg);
-  const fallback = () => { document.activeElement.blur(); const t = document.createElement("textarea");
-    t.value = v; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); done(); };
-  if (navigator.clipboard && navigator.clipboard.writeText)
-    navigator.clipboard.writeText(v).then(done, fallback);
-  else fallback();
+
+function copyText(str, okMsg) {
+  const fallback = () => {
+    const ta = document.createElement("textarea");
+    ta.value = str;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); setStatus(okMsg); }
+    catch (e) { setStatus("Браузер не дал скопировать — выделите и Ctrl+C вручную", true); }
+    ta.remove();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(str).then(() => setStatus(okMsg), fallback);
+  } else fallback();
 }
-$("copy").addEventListener("click", () => copyValue(() => $("out").value, "Скопировано"));
-$("copykey").addEventListener("click", () => copyValue(() => $("key").value, "Ключ скопирован вместе с маркерами"));
 </script>
 </body>
 </html>
