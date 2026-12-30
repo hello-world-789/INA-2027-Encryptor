@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>INA-2027 — шифратор</title>
+<title>INA-2027 — Encryptor</title>
 <style>
 :root{
   --bg:#0a0e1a; --panel:#111a30; --panel2:#0d1424; --line:#22305a;
@@ -17,7 +17,10 @@ header{display:flex;align-items:center;gap:14px;margin-bottom:6px}
 h1{margin:0;font-size:34px;letter-spacing:3px;
   background:linear-gradient(90deg,var(--neon),var(--neon2),var(--pink));
   -webkit-background-clip:text;background-clip:text;color:transparent}
-.sub{margin:0 0 22px;color:var(--dim);font-size:14px;max-width:70ch}
+.lang{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.lang button{border-radius:0;padding:6px 12px;font-size:13px;background:var(--panel2);color:var(--dim)}
+.lang button.on{background:linear-gradient(135deg,var(--neon2),#4130b5);color:#fff}
+.sub{margin:0 0 22px;color:var(--dim);font-size:14px;max-width:62ch}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px;
   transition:border-color .2s}
 .card:hover{border-color:#31457d}
@@ -29,11 +32,15 @@ textarea,input[type=number]{width:100%;background:var(--panel2);color:var(--txt)
   font:15px/1.5 Consolas,"Courier New",monospace;resize:vertical}
 textarea{min-height:88px}
 textarea:focus,input:focus{outline:none;border-color:var(--neon)}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 .range{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;flex-wrap:wrap}
-.range input{width:70px;text-align:center}
-.modes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
-.modes button{padding:9px 14px;font-size:14px}
+.range input{width:92px;text-align:center}
+.opts{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;color:var(--dim);font-size:14px}
+.opts label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.opts input[type=checkbox]{accent-color:var(--neon);width:16px;height:16px}
+.modes{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px;max-width:520px}
+.modes button{border-radius:0;background:var(--panel2);color:var(--dim);font-size:14px;padding:9px 14px}
+.modes button.on{background:linear-gradient(135deg,var(--neon2),#4130b5);color:#fff}
 button{border:0;border-radius:10px;padding:11px 18px;font-size:15px;cursor:pointer;color:#fff;
   background:linear-gradient(135deg,var(--neon2),#4130b5);transition:filter .15s,transform .15s}
 button:hover{filter:brightness(1.25)}
@@ -41,8 +48,6 @@ button:active{transform:translateY(1px)}
 button:focus-visible{outline:2px solid var(--neon);outline-offset:2px}
 button.ghost{background:var(--panel2);border:1px solid var(--line);color:var(--dim)}
 button.ghost:hover{color:var(--txt);border-color:var(--neon)}
-button.active{outline:2px solid var(--neon);outline-offset:1px}
-label.chk{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;cursor:pointer}
 #status{min-height:22px;margin-top:10px;font-size:14px;color:var(--neon)}
 #status.err{color:var(--pink)}
 #map{margin-top:8px;font:13px/1.7 Consolas,monospace;color:var(--dim);word-break:break-word}
@@ -63,386 +68,606 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padd
     </linearGradient></defs>
   </svg>
   <h1>INA-2027</h1>
+  <div class="lang" role="group" aria-label="language">
+    <button id="langEN" class="on" type="button">EN</button>
+    <button id="langRU" type="button">RU</button>
+  </div>
 </header>
-<p class="sub">Два режима. <b>INA-2027</b> — по алфавитам: кириллица 33 буквы (с Ё), латиница 26; символы сдвигаются по своей таблице (RSNAS), регистр задаёт ключ (RR), шифр рассыпается по сетке (POS). <b>INA-2027-02</b> — по байтам: текст переводится в UTF-8 и каждый байт сдвигается по модулю 256, шифр выводится как юникод-символы тех же номеров. При расшифровке режим распознаётся по маркеру. Ключ приватный — его нельзя показывать вместе с шифровкой.</p>
+<p class="sub" id="sub"></p>
 
 <section class="card">
-  <div class="step"><b>Шаг 1</b> текст для шифрования</div>
-  <textarea id="text" placeholder="Введите текст..."></textarea>
+  <div class="step"><b data-i18n="step1b"></b> <span data-i18n="step1"></span></div>
+  <div class="modes">
+    <button id="mode1" class="on" type="button" data-i18n="mode1"></button>
+    <button id="mode2" type="button" data-i18n="mode2"></button>
+  </div>
+  <textarea id="text" style="margin-top:12px" data-ph="text"></textarea>
 </section>
 
 <section class="card">
-  <div class="step"><b>Шаг 2</b> приватный ключ</div>
-  <div class="modes">
-    <button id="modeA" class="active">INA-2027 · по алфавиту</button>
-    <button id="modeB" class="ghost">INA-2027-02 · по байтам</button>
-  </div>
+  <div class="step"><b data-i18n="step2b"></b> <span data-i18n="step2"></span></div>
   <div class="range">
-    <span>случайные сдвиги от</span>
+    <span data-i18n="shiftsFrom"></span>
     <input type="number" id="min" value="1">
-    <span>до</span>
+    <span data-i18n="to"></span>
     <input type="number" id="max" value="15">
   </div>
-  <div class="range" style="margin-top:8px">
-    <label class="chk"><input type="checkbox" id="posOn" checked> рассыпать по сетке (POS)</label>
-    <span>строки от</span><input type="number" id="rmin" value="1"><span>до</span><input type="number" id="rmax" value="5">
-    <span>позиции от</span><input type="number" id="cmin" value="1"><span>до</span><input type="number" id="cmax" value="60">
+  <div class="opts">
+    <label><input type="checkbox" id="rr" checked><span data-i18n="rr"></span></label>
+    <label><input type="checkbox" id="rsnas" checked><span data-i18n="rsnas"></span></label>
+    <label><input type="checkbox" id="pos" checked><span data-i18n="pos"></span></label>
   </div>
-  <p class="hint" style="margin-top:8px">Если символов не влезает в сетку, её границы расширяются автоматически — диапазон в ключе обновится сам.</p>
-  <div class="row">
-    <button id="gen">Сгенерировать ключ под этот текст</button>
+  <div class="range" id="posRange">
+    <span data-i18n="rows"></span>
+    <input type="number" id="loR" value="1">
+    <span data-i18n="to2"></span>
+    <input type="number" id="hiR" value="5">
+    <span data-i18n="positions"></span>
+    <input type="number" id="loP" value="1">
+    <span data-i18n="to2"></span>
+    <input type="number" id="hiP" value="60">
   </div>
-  <textarea id="key" style="margin-top:12px" placeholder="---PRIVATE KEY---
-1 -3 2 5 -4
----END PRIVATE KEY---"></textarea>
   <div class="row">
-    <button id="enc">Зашифровать</button>
-    <button id="dec" class="ghost">Расшифровать</button>
-    <button id="ex" class="ghost">Пример из задания</button>
+    <button id="gen" data-i18n="gen"></button>
+  </div>
+  <textarea id="key" style="margin-top:12px" data-ph="key"></textarea>
+  <div class="row">
+    <button id="enc" data-i18n="enc"></button>
+    <button id="dec" class="ghost" data-i18n="dec"></button>
+    <button id="ex" class="ghost" data-i18n="ex"></button>
   </div>
 </section>
 
 <section class="card">
-  <div class="step"><b>Результат</b></div>
-  <textarea id="out" readonly placeholder="Здесь появится шифр или расшифровка"></textarea>
+  <div class="step"><b data-i18n="resb"></b> <span data-i18n="res"></span></div>
+  <textarea id="out" readonly data-ph="out"></textarea>
   <div class="row">
-    <button id="copy">Копировать результат</button>
-    <button id="copykey" class="ghost">Копировать ключ</button>
-    <button id="swap" class="ghost">Перенести в поле текста</button>
+    <button id="copy" data-i18n="copy"></button>
+    <button id="copykey" class="ghost" data-i18n="copykey"></button>
+    <button id="swap" class="ghost" data-i18n="swap"></button>
   </div>
   <div id="status"></div>
   <div id="map"></div>
-  <p class="hint">Для расшифровки нужен тот же ключ: <kbd>БНГШД</kbd> + <kbd>1 -3 2 5 -4</kbd> → <kbd>АРБУЗ</kbd>. RR: 0 — строчный, 1 — ЗАГЛАВНЫЙ. RSNAS: сдвиг по таблице символов (−1 на «0» даёт «/»). POS: пары «строка:позиция» на каждый символ.</p>
+  <p class="hint" id="hint"></p>
 </section>
 </main>
 
 <script>
 "use strict";
-const RUS="АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
-const ENG="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const SYM=" !\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~";
-const K_OPEN="---PRIVATE KEY---", K_CLOSE="---END PRIVATE KEY---";
-const M2="---INA-2027-02---";
-const RRH="---RR REGISTR PRIVATE KEY---";
-const RSH="---RSNAS SDVIG PRIVATE KEY---";
-const POSH="---POS PRIVATE KEY---";
+const RUS = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"; // 33 буквы
+const ENG = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";        // 26 букв
+// 43 печатаемых ASCII-символа без букв (32..126 минус латиница)
+const SYM43 = [];
+for (let c = 32; c <= 126; c++) {
+  const ch = String.fromCharCode(c);
+  if (!/[A-Za-z]/.test(ch)) SYM43.push(ch);
+}
+const NL_GLYPH = "\u240A", TAB_GLYPH = "\u2409";   // видимые замены \n и \t в сетке
+const MARK02 = "---INA-2027-02---";
+const KEY_OPEN = "---PRIVATE KEY---";
+const KEY_CLOSE = "---END PRIVATE KEY---";
+const SEC = {
+  rr:   ["---RR REGISTR PRIVATE KEY---",  "---END RR REGISTR PRIVATE KEY---"],
+  rsnas:["---RSNAS SDVIG PRIVATE KEY---","---END RSNAS SDVIG PRIVATE KEY---"],
+  pos:  ["---POS PRIVATE KEY---",         "---END POS PRIVATE KEY---"]
+};
 
-const $=id=>document.getElementById(id);
-let mode="A"; // A — алфавитный, B — байтовый
+const $ = id => document.getElementById(id);
 
-function setStatus(msg,isErr){const el=$("status");el.textContent=msg;el.classList.toggle("err",!!isErr);}
+/* ---------- i18n ---------- */
+const T = {
+en: {
+  title: "INA-2027 — Encryptor",
+  sub: "A cipher with a private key: every character gets its own shift. INA-2027 shifts letters (Cyrillic 33-letter alphabet incl. Ё, Latin 26; mixed text uses both). INA-2027-02 converts the text to UTF-8 bytes and shifts every byte — spaces, digits, emoji, everything. Random Registr shuffles the case, RSNAS shifts the non-letters, POS scatters the cipher into a random grid of noise so no character position leaks. The key is wrapped in ---PRIVATE KEY--- / ---END PRIVATE KEY--- markers and holds every secret: shifts, case bits, symbol shifts and scatter coordinates.",
+  step1b: "Step 1", step1: "text to encrypt",
+  mode1: "INA-2027 — letters", mode2: "INA-2027-02 — bytes (UTF-8)",
+  textPh: "Enter text...",
+  step2b: "Step 2", step2: "private key",
+  shiftsFrom: "random shifts from", to: "to", to2: "to",
+  rr: "Random Registr (random case)",
+  rsnas: "Random Sdvig No Alphabet Symbols (shift non-letters)",
+  pos: "Scatter into a random grid (POS)",
+  rows: "rows", positions: "positions",
+  gen: "Generate key for this text",
+  keyPh: "---PRIVATE KEY---\n1 -3 2 5 -4\n---END PRIVATE KEY---",
+  enc: "Encrypt", dec: "Decrypt", ex: "Load example",
+  resb: "Result", res: "",
+  outPh: "Cipher or decrypted text will appear here",
+  copy: "Copy result", copykey: "Copy key", swap: "Move to text field",
+  hint: "Decryption needs the same key: {A} + {K} → {B}. The key is private — never show it together with the cipher.",
+  errNoText: "Enter text in the field above",
+  errNoKeyEnc: "No key: generate one or paste the private key",
+  errNoKeyDec: "No key: paste the private key",
+  errNoLetters: "No letters in the text — nothing to encrypt",
+  errShortKey: "Key is shorter than the text: {n} numbers, but {m} needed — generate a new key",
+  okEnc: "Encrypted", okDec: "Decrypted",
+  extra: ", extra numbers in the key: {n}",
+  genFirst: "Enter text first — the key is made for a specific message",
+  genNoLetters: "No letters in the text — nothing for the key to do",
+  genOk: "Key generated: {n} numbers for {m} letters{b}. Send it SEPARATELY from the cipher",
+  genOkBytes: "Key generated: {n} numbers for {m} bytes{b}. Send it SEPARATELY from the cipher",
+  genOkRR: ", {r} RR bits", genOkRS: ", {s} RSNAS shifts", genOkPos: ", {p} POS coordinates",
+  gridGrown: " — grid auto-expanded to {r} rows × {c} positions",
+  exOk: "Example loaded: press «Encrypt» — you should get {out}",
+  copyNothing: "Nothing to copy yet — no result",
+  copyOk: "Cipher copied. The key — separately!",
+  keyNothing: "Key not generated yet",
+  keyOk: "Key copied. Remember: not together with the cipher",
+  swapNothing: "Nothing to move yet",
+  swapOk: "Result moved to the text field",
+  copyFail: "Browser refused to copy — select and press Ctrl+C manually",
+  errNotUtf8: "Decoded bytes are not valid UTF-8 — the key is probably wrong",
+  errGrid: "Cipher does not fit this POS key — coordinates are outside the grid",
+  errTooBig: "Text is too long for the scatter grid (max 500 × 500)"
+},
+ru: {
+  title: "INA-2027 — шифратор",
+  sub: "Шифр с приватным ключом: у каждого символа — свой сдвиг. INA-2027 сдвигает буквы (кириллица — алфавит из 33 букв, считая Ё; латиница — из 26; смешанный текст шифруется обеими азбуками сразу). INA-2027-02 переводит текст в байты UTF-8 и сдвигает каждый байт — пробелы, цифры, эмодзи, всё подряд. Random Registr перемешивает регистр, RSNAS сдвигает не-буквы, POS рассыпает шифр в случайную сетку шума, так что не утекает даже позиция символа. Ключ обёрнут в маркеры ---PRIVATE KEY--- и ---END PRIVATE KEY--- и хранит все секреты: сдвиги, биты регистра, сдвиги символов и координаты рассыпания.",
+  step1b: "Шаг 1", step1: "текст для шифрования",
+  mode1: "INA-2027 — буквенный", mode2: "INA-2027-02 — байтовый (UTF-8)",
+  textPh: "Введите текст...",
+  step2b: "Шаг 2", step2: "приватный ключ",
+  shiftsFrom: "случайные сдвиги от", to: "до", to2: "до",
+  rr: "Random Registr (случайный регистр)",
+  rsnas: "Random Sdvig No Alphabet Symbols (сдвиг не-букв)",
+  pos: "Рассыпать в случайную сетку (POS)",
+  rows: "строки", positions: "позиции",
+  gen: "Сгенерировать ключ под этот текст",
+  keyPh: "---PRIVATE KEY---\n1 -3 2 5 -4\n---END PRIVATE KEY---",
+  enc: "Зашифровать", dec: "Расшифровать", ex: "Пример из задания",
+  resb: "Результат", res: "",
+  outPh: "Здесь появится шифр или расшифровка",
+  copy: "Копировать результат", copykey: "Копировать ключ", swap: "Перенести в поле текста",
+  hint: "Для расшифровки нужен тот же ключ: {A} + {K} → {B}. Ключ приватный — его нельзя показывать вместе с шифровкой.",
+  errNoText: "Введите текст в поле выше",
+  errNoKeyEnc: "Нет ключа: сгенерируйте или вставьте приватный ключ",
+  errNoKeyDec: "Нет ключа: вставьте приватный ключ",
+  errNoLetters: "В тексте нет букв — шифровать нечего",
+  errShortKey: "Ключ короче текста: чисел {n}, а нужно {m} — сгенерируйте ключ заново",
+  okEnc: "Зашифровано", okDec: "Расшифровано",
+  extra: ", лишних чисел в ключе: {n}",
+  genFirst: "Сначала введите текст — ключ делается под конкретное сообщение",
+  genNoLetters: "В тексте нет букв — ключу нечего делать",
+  genOk: "Ключ сгенерирован: {n} чисел на {m} букв{b}. Передавайте его НЕ вместе с шифровкой",
+  genOkBytes: "Ключ сгенерирован: {n} чисел на {m} байт{b}. Передавайте его НЕ вместе с шифровкой",
+  genOkRR: ", {r} бит RR", genOkRS: ", {s} сдвигов RSNAS", genOkPos: ", {p} координат POS",
+  gridGrown: " — сетка расширена автоматически до {r} строк × {c} позиций",
+  exOk: "Пример загружен: жмите «Зашифровать» — должно получиться {out}",
+  copyNothing: "Пока нечего копировать — результата ещё нет",
+  copyOk: "Шифр скопирован. Ключ — отдельно!",
+  keyNothing: "Ключ ещё не сгенерирован",
+  keyOk: "Ключ скопирован. Помните: не вместе с шифровкой",
+  swapNothing: "Пока нечего переносить",
+  swapOk: "Результат перенесён в поле текста",
+  copyFail: "Браузер не дал скопировать — выделите и Ctrl+C вручную",
+  errNotUtf8: "Байты не собираются в корректный UTF-8 — скорее всего, ключ не тот",
+  errGrid: "Шифр не подходит к этому POS-ключу — координаты вне сетки",
+  errTooBig: "Текст слишком длинный для сетки рассыпания (максимум 500 × 500)"
+}};
+let lang = "en";
+try { const saved = localStorage.getItem("ina-lang"); if (saved === "en" || saved === "ru") lang = saved; } catch (e) {}
+function tr(name, vars) {
+  let s = T[lang][name] !== undefined ? T[lang][name] : T.en[name];
+  if (vars) for (const k in vars) s = s.split("{" + k + "}").join(vars[k]);
+  return s;
+}
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = tr("title");
+  $("sub").textContent = tr("sub");
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = tr(el.dataset.i18n); });
+  document.querySelectorAll("[data-ph]").forEach(el => { el.placeholder = tr(el.dataset.ph + "Ph"); });
+  $("hint").textContent = tr("hint", { A: "БНГШД", K: "1 -3 2 5 -4", B: "АРБУЗ" });
+  $("langEN").classList.toggle("on", lang === "en");
+  $("langRU").classList.toggle("on", lang === "ru");
+  try { localStorage.setItem("ina-lang", lang); } catch (e) {}
+}
+$("langEN").addEventListener("click", () => { lang = "en"; applyLang(); });
+$("langRU").addEventListener("click", () => { lang = "ru"; applyLang(); });
+applyLang();
 
-function isLetter(ch){const up=ch.toUpperCase();return RUS.includes(up)||ENG.includes(up);}
-function alphabetOf(up){return RUS.includes(up)?RUS:ENG.includes(up)?ENG:null;}
-
-// байт < 32 или 127 → видимый символ-картинка U+2400..U+2421
-function ctrlPic(ch){const c=ch.codePointAt(0);
-  if(c===127)return"\u2421"; if(c<32)return String.fromCodePoint(0x2400+c); return null;}
-function unCtrl(ch){const c=ch.codePointAt(0);
-  if(c>=0x2400&&c<=0x241F)return String.fromCodePoint(c-0x2400);
-  if(c===0x2421)return String.fromCodePoint(127); return null;}
-
-function bytesEncode(str){return Array.from(new TextEncoder().encode(str));}
-function bytesDecode(arr){
-  try{return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(arr));}
-  catch(e){return null;}
+/* ---------- утилиты ---------- */
+function setStatus(msg, isErr) {
+  const el = $("status");
+  el.textContent = msg;
+  el.classList.toggle("err", !!isErr);
+}
+function isLetter(ch) {
+  const up = ch.toUpperCase();
+  return RUS.includes(up) || ENG.includes(up);
+}
+function alphabetOf(up) {
+  return RUS.includes(up) ? RUS : ENG.includes(up) ? ENG : null;
+}
+function symTable(withPos) {
+  return withPos ? SYM43.concat([NL_GLYPH, TAB_GLYPH]) : SYM43.slice();
+}
+function rnd(lo, hi) { return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+function rndShift(lo, hi, cap) {           // основной сдвиг: только 1..cap
+  lo = Math.max(1, isNaN(lo) ? 1 : lo);
+  hi = Math.min(isNaN(hi) ? 15 : hi, cap);
+  if (hi < lo) hi = lo;
+  return rnd(lo, hi);
+}
+function rndSym(min, max, cap) {           // RSNAS: можно и отрицательные
+  let lo = Math.max(-cap, Math.min(min, max));
+  let hi = Math.min(cap, Math.max(min, max));
+  if (!(hi >= lo)) hi = lo;
+  return rnd(lo, hi);
+}
+function posInputs() {
+  return {
+    loR: parseInt($("loR").value, 10) || 1, hiR: parseInt($("hiR").value, 10) || 5,
+    loP: parseInt($("loP").value, 10) || 1, hiP: parseInt($("hiP").value, 10) || 60
+  };
 }
 
-// ---------- разбор ключа ----------
-function cutSec(s,h){const i=s.indexOf(h);if(i<0)return"";return s.slice(i+h.length).split("---")[0];}
-function parseKey(str){
-  const inner=str.includes(K_OPEN)?str.split(K_OPEN)[1].split(K_CLOSE)[0]:str;
-  const rr=cutSec(inner,RRH), rs=cutSec(inner,RSH), posRaw=cutSec(inner,POSH);
-  const main=inner.split(RRH)[0].split(RSH)[0].split(POSH)[0];
-  let pos=null;
-  const pm=posRaw.trim().match(/L(-?\d+)-(-?\d+)\s+P(-?\d+)-(-?\d+)/);
-  const pairs=(posRaw.match(/(\d+):(\d+)/g)||[]).map(p=>{const[a,b]=p.split(":");return[+a,+b];});
-  if(pm&&pairs.length)pos={rmin:+pm[1],rmax:+pm[2],cmin:+pm[3],cmax:+pm[4],pairs};
-  return{nums:(main.match(/-?\d+/g)||[]).map(Number),
-         rr:(rr.match(/[01]/g)||[]).map(Number),
-         rs:(rs.match(/-?\d+/g)||[]).map(Number),
-         pos};
-}
-function wrapKey(nums,rr,rs,pos){
-  let s=K_OPEN+"\n"+nums.join(" ")+"\n";
-  if(rr.length)s+=RRH+"\n"+rr.join(" ")+"\n";
-  if(rs.length)s+=RSH+"\n"+rs.join(" ")+"\n";
-  if(pos)s+=POSH+"\nL"+pos.rmin+"-"+pos.rmax+" P"+pos.cmin+"-"+pos.cmax+"\n"+
-            pos.pairs.map(p=>p[0]+":"+p[1]).join(" ")+"\n";
-  return s+K_CLOSE;
-}
-
-// ---------- POS: рассыпание ----------
-function scatterStr(src,rmin,rmax,cmin,cmax){
-  const chars=[...src].map(ch=>ctrlPic(ch)||ch);
-  const need=chars.length;
-  let R=Math.max(1,rmax-rmin+1),C=Math.max(1,cmax-cmin+1);
-  let grew=false;
-  if(R*C<need){
-    grew=true;
-    const colsNeeded=Math.ceil(need/R);
-    if(colsNeeded<=500)C=Math.max(C,colsNeeded);
-    else{C=500;R=Math.ceil(need/C);}
-    rmax=rmin+R-1;cmax=cmin+C-1;
+/* ---------- парсинг ключа ---------- */
+function parseKey(str) {
+  const res = { nums: [], rr: null, rsnas: null, pos: null };
+  const open = str.indexOf(KEY_OPEN);
+  const close = str.indexOf(KEY_CLOSE);
+  const body = open !== -1 && close !== -1 && close > open
+    ? str.slice(open + KEY_OPEN.length, close)
+    : str;
+  const firstSec = body.indexOf("---");
+  const head = firstSec === -1 ? body : body.slice(0, firstSec);
+  res.nums = (head.match(/-?\d+/g) || []).map(Number);
+  const grab = (name) => {
+    const o = body.indexOf(SEC[name][0]);
+    if (o === -1) return null;
+    const rest = body.slice(o + SEC[name][0].length);
+    const c = rest.indexOf("---");
+    return c === -1 ? rest : rest.slice(0, c);
+  };
+  const rrStr = grab("rr");
+  if (rrStr !== null) res.rr = (rrStr.match(/[01]/g) || []).map(Number);
+  const rsStr = grab("rsnas");
+  if (rsStr !== null) res.rsnas = (rsStr.match(/-?\d+/g) || []).map(Number);
+  const posStr = grab("pos");
+  if (posStr !== null) {
+    const m = posStr.match(/L(-?\d+)-(-?\d+)\s*P(-?\d+)-(-?\d+)/);
+    const pairs = (posStr.match(/(\d+):(\d+)/g) || []).map(p => p.split(":").map(Number));
+    if (m) res.pos = { loR: +m[1], hiR: +m[2], loP: +m[3], hiP: +m[4], pairs };
   }
-  const total=R*C;
-  const perm=new Int32Array(total);
-  for(let i=0;i<total;i++)perm[i]=i;
-  for(let i=0;i<need;i++){const j=i+Math.floor(Math.random()*(total-i));
-    const t=perm[i];perm[i]=perm[j];perm[j]=t;}
-  const grid=[];
-  for(let r=0;r<R;r++){const line=new Array(C);
-    for(let c=0;c<C;c++)line[c]=String.fromCharCode(32+Math.floor(Math.random()*95));
-    grid.push(line);}
-  chars.forEach((ch,i)=>{const p=perm[i];grid[Math.floor(p/C)][p%C]=ch;});
-  return{text:grid.map(l=>l.join("")).join("\n"),
-         pos:{rmin,rmax,cmin,cmax,pairs:Array.from(perm.slice(0,need),p=>[Math.floor(p/C)+1,p%C+1])},
-         grew};
+  return res;
 }
-function unscatter(cipher,pos){
-  const rows=cipher.split("\n");
-  let out="";
-  for(const[r,c]of pos.pairs){
-    const line=rows[r-1];
-    if(line===undefined)return null;
-    const ch=[...line][c-1];
-    if(ch===undefined)return null;
-    out+=unCtrl(ch)||ch;
+
+function wrapKey(nums, rr, rsnas, pos) {
+  let s = KEY_OPEN + "\n" + nums.join(" ") + "\n";
+  if (rr) s += SEC.rr[0] + "\n" + rr.join(" ") + "\n" + SEC.rr[1] + "\n";
+  if (rsnas) s += SEC.rsnas[0] + "\n" + rsnas.join(" ") + "\n" + SEC.rsnas[1] + "\n";
+  if (pos) {
+    s += SEC.pos[0] + "\nL" + pos.loR + "-" + pos.hiR + " P" + pos.loP + "-" + pos.hiP + "\n";
+    s += pos.pairs.map(p => p[0] + ":" + p[1]).join(" ") + "\n";
+    s += SEC.pos[1] + "\n";
+  }
+  return s + KEY_CLOSE;
+}
+
+/* ---------- рассыпание в сетку ---------- */
+function fitGrid(needed, loR, hiR, loP, hiP) {
+  loR = Math.max(1, loR); loP = Math.max(1, loP);
+  if (!(hiR >= loR)) hiR = loR;
+  if (!(hiP >= loP)) hiP = loP;
+  const hiP2 = Math.min(500, Math.max(hiP, 1));
+  const needR = Math.ceil(needed / hiP2);
+  if (needR > 500) return null;                       // слишком длинный текст
+  const hiR2 = Math.min(500, Math.max(hiR, needR));
+  const Rmin = Math.max(loR, Math.ceil(needed / hiP2));
+  const R = rnd(Math.min(Rmin, hiR2), hiR2);
+  const Pmin = Math.max(loP, Math.ceil(needed / R));
+  const P = rnd(Math.min(Pmin, hiP2), hiP2);
+  return { R, P, loR2: Math.min(loR, R), hiR2, loP2: Math.min(loP, P), hiP2 };
+}
+function scatter(cells, R, P) {
+  const pool = [];
+  for (let i = 0; i < R * P; i++) pool.push(i);
+  for (let i = 0; i < cells.length; i++) {            // частичный Фишер–Йетс
+    const j = i + Math.floor(Math.random() * (pool.length - i));
+    const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+  }
+  const grid = [];
+  for (let r = 0; r < R; r++) {
+    const row = [];
+    for (let c = 0; c < P; c++) row.push(String.fromCharCode(rnd(33, 126)));
+    grid.push(row);
+  }
+  const coords = [];
+  for (let i = 0; i < cells.length; i++) {
+    const idx = pool[i];
+    const r = Math.floor(idx / P), c = idx % P;
+    let ch = cells[i];
+    if (ch === "\n") ch = NL_GLYPH;
+    else if (ch === "\t") ch = TAB_GLYPH;
+    grid[r][c] = ch;
+    coords.push([r + 1, c + 1]);
+  }
+  return { text: grid.map(row => row.join("")).join("\n"), coords };
+}
+function unscatter(text, pos) {
+  const rows = text.replace(/\n+$/, "").split("\n");
+  const out = [];
+  for (const pair of pos.pairs) {
+    const r = pair[0], p = pair[1];
+    const row = rows[r - 1];
+    if (!row || p - 1 >= row.length) return null;
+    let ch = row[p - 1];
+    if (ch === NL_GLYPH) ch = "\n";
+    else if (ch === TAB_GLYPH) ch = "\t";
+    out.push(ch);
   }
   return out;
 }
 
-// ---------- INA-2027 (алфавитный) ----------
-function encryptAlpha(text,K,scatterOn){
-  const symAl=scatterOn?SYM+"\n\t":SYM;
-  let out="",ni=0,ri=0,si=0;const pairs=[];
-  for(const ch of text){
-    const up=ch.toUpperCase();
-    if(isLetter(ch)){
-      const abc=alphabetOf(up),len=abc.length;
-      const k=K.nums[ni++]||0;
-      const idx=((abc.indexOf(up)+k)%len+len)%len;
-      const res=abc[idx];
-      const bit=K.rr.length?K.rr[ri++]:(ch===up?1:0);
-      const fin=bit?res:res.toLowerCase();
-      out+=fin;pairs.push(up+"→"+fin+" ("+k+")");
-    }else if(symAl.includes(ch)){
-      if(K.rs.length){
-        const k=K.rs[si++]||0,len=symAl.length;
-        const idx=((symAl.indexOf(ch)+k)%len+len)%len;
-        const res=symAl[idx];out+=res;
-        if(ch!=="\n"&&ch!=="\t")pairs.push("'"+ch+"'→'"+res+"' ("+k+")");
-      }else out+=ch;
-    }else out+=ch;
-  }
-  return{text:out,pairs};
-}
-function decryptAlpha(text,K,scatterOn){
-  const rrOn=K.rr.length>0, rsOn=K.rs.length>0;
-  const symAl=scatterOn?SYM+"\n\t":SYM;
-  let out="",ni=0,ri=0,si=0;
-  for(const ch of text){
-    const up=ch.toUpperCase();
-    if(isLetter(ch)){
-      const abc=alphabetOf(up),len=abc.length;
-      const k=K.nums[ni++]||0;
-      const idx=((abc.indexOf(up)-k)%len+len)%len;
-      const res=abc[idx];
-      out+=rrOn?(K.rr[ri++]?res:res.toLowerCase())
-               :(ch===up?res:res.toLowerCase());
-    }else if(symAl.includes(ch)&&rsOn){
-      const k=K.rs[si++]||0,len=symAl.length;
-      const idx=((symAl.indexOf(ch)-k)%len+len)%len;
-      out+=symAl[idx];
-    }else out+=ch;
-  }
-  return out;
-}
-
-// ---------- INA-2027-02 (байтовый) ----------
-function encryptBytes(text,K,scatterOn){
-  let prepared="",ri=0;
-  for(const ch of text){
-    if(isLetter(ch)){
-      const bit=K.rr.length?K.rr[ri++]:(ch===ch.toUpperCase()?1:0);
-      prepared+=bit?ch.toUpperCase():ch.toLowerCase();
-    }else prepared+=ch;
-  }
-  const bs=bytesEncode(prepared);
-  if(K.nums.length<bs.length)
-    return{err:"Ключ короче: чисел "+K.nums.length+", а байт "+bs.length+" — сгенерируйте ключ заново"};
-  let out="";
-  for(let i=0;i<bs.length;i++)
-    out+=String.fromCodePoint((bs[i]+(K.nums[i]||0))%256);
-  return{text:out,bytes:bs.length};
-}
-function decryptBytes(cipherText,K){
-  const cps=[...cipherText].map(ch=>ch.codePointAt(0));
-  for(const c of cps)
-    if(c>255)return{err:"В шифре есть символ с кодом больше 255 — это не INA-2027-02"};
-  if(K.nums.length<cps.length)
-    return{err:"Ключ короче: чисел "+K.nums.length+", а байт "+cps.length+" — сгенерируйте ключ заново"};
-  const arr=cps.map((c,i)=>((c-(K.nums[i]||0))%256+256)%256);
-  const txt=bytesDecode(arr);
-  if(txt===null)return{err:"Байты не сложились в корректный UTF-8 — скорее всего, ключ не тот"};
-  let out="",ri=0;
-  for(const ch of txt){
-    if(isLetter(ch)&&K.rr.length){
-      const res=ch;out+=K.rr[ri++]?res.toUpperCase():res.toLowerCase();
-    }else out+=ch;
-  }
-  return{text:out};
-}
-
-// ---------- генерация ключа ----------
-function rndInt(lo,hi){return lo+Math.floor(Math.random()*(hi-lo+1));}
-function generateKey(text,lo,hi,scatterOn){
-  if(mode==="B"){
-    const nums=[],rr=[];
-    for(const ch of text){
-      if(isLetter(ch))rr.push(Math.floor(Math.random()*2));
+/* ---------- генерация ключа ---------- */
+function generateKey(text, min, max, useRR, useRS, usePos, byteMode) {
+  const nums = [], rr = [], rsnas = [];
+  if (byteMode) {
+    if (useRR) for (const ch of text) if (isLetter(ch)) rr.push(rnd(0, 1));
+    const bytes = new TextEncoder().encode(text);
+    for (let i = 0; i < bytes.length; i++) nums.push(rndShift(min, max, 255));
+  } else {
+    for (const ch of text) {
+      const up = ch.toUpperCase();
+      if (RUS.includes(up)) { nums.push(rndShift(min, max, 32)); if (useRR) rr.push(rnd(0, 1)); }
+      else if (ENG.includes(up)) { nums.push(rndShift(min, max, 25)); if (useRR) rr.push(rnd(0, 1)); }
+      else if (useRS && symTable(usePos).includes(ch)) {
+        rsnas.push(rndSym(min, max, usePos ? 44 : 42));
+      }
     }
-    const bs=bytesEncode(text);
-    const a=Math.max(1,lo),b=Math.min(Math.max(hi,a),255);
-    for(let i=0;i<bs.length;i++)nums.push(rndInt(a,b));
-    return wrapKey(nums,rr,[],null);
   }
-  const nums=[],rr=[],rs=[];
-  const symAl=scatterOn?SYM+"\n\t":SYM;
-  for(const ch of text){
-    const up=ch.toUpperCase();
-    if(RUS.includes(up))nums.push(rndInt(Math.max(1,lo),Math.min(Math.max(hi,1),32)));
-    else if(ENG.includes(up))nums.push(rndInt(Math.max(1,lo),Math.min(Math.max(hi,1),25)));
-    else if(symAl.includes(ch))rs.push(rndInt(Math.max(-42,lo),Math.min(42,Math.max(hi,lo))));
-  }
-  for(const ch of text)if(isLetter(ch))rr.push(Math.floor(Math.random()*2));
-  return wrapKey(nums,rr,rs,null);
+  return { nums, rr: useRR ? rr : null, rsnas: useRS && !byteMode ? rsnas : null };
 }
 
-// ---------- кнопки ----------
-function currentPosOpts(){
-  const p=v=>{const n=parseInt(v,10);return isNaN(n)?1:n;};
-  return{rmin:p($("rmin").value),rmax:p($("rmax").value),
-         cmin:p($("cmin").value),cmax:p($("cmax").value)};
+/* ---------- сдвиги (одна логика на шифрование и расшифровку) ---------- */
+function processChars(chars, parsed, sign, byteMode) {
+  const withPos = !!parsed.pos;
+  const table = symTable(withPos);
+  const out = [], pairs = [];
+  let ni = 0, ri = 0, si = 0;
+  const rrBit = () => { const b = parsed.rr ? parsed.rr[ri++] : undefined; return b; };
+  if (byteMode) {
+    const bytes = [];
+    for (const ch of chars) {
+      let code = ch.codePointAt(0);
+      if (ch === NL_GLYPH) code = 10;
+      else if (ch === TAB_GLYPH) code = 9;
+      bytes.push(((code + sign * (parsed.nums[ni++] || 0)) % 256 + 256) % 256);
+    }
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes));
+    } catch (e) { return { error: "errNotUtf8" }; }
+    if (parsed.rr) {
+      let li = 0;
+      text = [...text].map(ch => {
+        const up = ch.toUpperCase();
+        if (RUS.includes(up) || ENG.includes(up)) {
+          const b = parsed.rr[li++];
+          return b === 1 ? up : b === 0 ? up.toLowerCase() : ch;
+        }
+        return ch;
+      }).join("");
+    }
+    return { out: text, used: ni };
+  }
+  for (const ch of chars) {
+    const up = ch.toUpperCase();
+    const abc = alphabetOf(up);
+    if (abc) {
+      const len = abc.length;
+      const k = parsed.nums[ni++] || 0;
+      const idx = abc.indexOf(up);
+      const shifted = ((idx + sign * k) % len + len) % len;
+      let res = abc[shifted];
+      const b = rrBit();
+      if (b === 1) res = up;                 // ЗАГЛАВНЫЙ
+      else if (b === 0) res = up.toLowerCase(); // строчный
+      out.push(res);
+      pairs.push((sign === 1 ? up + "→" + res : res + "→" + up) + " (" + (sign * k) + ")");
+    } else if (parsed.rsnas && table.includes(ch)) {
+      const len = table.length;
+      const k = parsed.rsnas[si++] || 0;
+      out.push(table[((table.indexOf(ch) + sign * k) % len + len) % len]);
+    } else {
+      out.push(ch);
+    }
+  }
+  return { out: out.join(""), used: ni, pairs };
 }
 
-function encrypt(){
-  const text=$("text").value;
-  if(!text){setStatus("Введите текст в поле выше",true);return;}
-  const K=parseKey($("key").value);
-  if(!K.nums.length){setStatus("Нет ключа: сгенерируйте или вставьте приватный ключ",true);return;}
-  const scatterOn=$("posOn").checked;
-  let res,cnt=0;
-  if(mode==="B"){res=encryptBytes(text,K,scatterOn);if(res.err){setStatus(res.err,true);return;}cnt=res.bytes;}
-  else{
-    const symAl=scatterOn?SYM+"\n\t":SYM;
-    for(const ch of text){if(isLetter(ch))cnt++;
-      else if(symAl.includes(ch)&&K.rs.length)cnt++;}
-    res=encryptAlpha(text,K,scatterOn);
-    if(!cnt){setStatus("В тексте нет букв — шифровать нечего",true);return;}
-  }
-  let finalText=res.text,posInfo=null;
-  if(scatterOn){
-    const o=currentPosOpts();
-    const sc=scatterStr(res.text,o.rmin,o.rmax,o.cmin,o.cmax);
-    finalText=sc.text;
-    posInfo={rmin:sc.pos.rmin,rmax:sc.pos.rmax,cmin:sc.pos.cmin,cmax:sc.pos.cmax,
-             pairs:sc.pos.pairs};
-    // обновляем секцию POS в ключе фактической сеткой
-    const K2=parseKey($("key").value);
-    $("key").value=wrapKey(K2.nums,K2.rr,mode==="A"?K2.rs:[],posInfo);
-    if(sc.grew)setStatus("Сетка была мала — расширена автоматически до "+sc.pos.rmax+" строк × "+sc.pos.cmax+" позиций; диапазон в ключе обновлён");
-  }
-  if(mode==="B")finalText=M2+"\n"+finalText;
-  $("out").value=finalText;
-  if(!scatterOn){
-    $("map").textContent=res.pairs?res.pairs.slice(0,40).join("  ·  "):"";
-    setStatus("Зашифровано: "+(mode==="B"?"байт "+cnt:"символов "+cnt));
-  }else{
-    $("map").textContent="";
-    if(!res._grew)setStatus("Зашифровано и рассыпано: "+(mode==="B"?"байт "+cnt:"символов "+cnt));
-  }
+/* ---------- основной сценарий ---------- */
+function currentMode() { return $("mode2").classList.contains("on"); }
+
+function applyRRCase(text, bits) {
+  let li = 0;
+  return [...text].map(ch => {
+    const up = ch.toUpperCase();
+    if (RUS.includes(up) || ENG.includes(up)) {
+      const b = bits[li++];
+      return b === 1 ? up : b === 0 ? up.toLowerCase() : ch;
+    }
+    return ch;
+  }).join("");
 }
 
-function decrypt(){
-  const cipher=$("out").value;
-  if(!cipher){setStatus("Сначала зашифруйте — расшифровывать пока нечего",true);return;}
-  const K=parseKey($("key").value);
-  if(!K.nums.length){setStatus("Нет ключа: вставьте приватный ключ",true);return;}
-  let body=cipher,isB=false;
-  if(cipher.includes(M2)){isB=true;body=cipher.split(M2)[1].replace(/^\r?\n/,"");}
-  let transformed=body;
-  if(K.pos){
-    const u=unscatter(body,K.pos);
-    if(u===null){setStatus("Сетка POS не совпадает с шифром — проверьте ключ",true);return;}
-    transformed=u;
+function run(sign) {
+  const text = $("text").value;
+  const parsed = parseKey($("key").value);
+  if (!text) { setStatus(tr("errNoText"), true); return; }
+  if (!parsed.nums.length) {
+    setStatus(sign === 1 ? tr("errNoKeyEnc") : tr("errNoKeyDec"), true);
+    return;
   }
-  let res;
-  if(isB){res=decryptBytes(transformed,K);if(res.err){setStatus(res.err,true);return;}}
-  else res={text:decryptAlpha(transformed,K,!!K.pos)};
-  setStatus("Расшифровано");
-  return res.text;
+  if (sign === 1) {
+    /* ---------- шифрование ---------- */
+    const byteMode = currentMode();
+    let src = text;
+    if (byteMode) {
+      if (parsed.rr) src = applyRRCase(text, parsed.rr);
+      const byteCount = new TextEncoder().encode(src).length;
+      if (parsed.nums.length < byteCount) {
+        setStatus(tr("errShortKey", { n: parsed.nums.length, m: byteCount }), true);
+        return;
+      }
+    } else {
+      let letterCount = 0;
+      for (const ch of src) if (isLetter(ch)) letterCount++;
+      if (!letterCount) { setStatus(tr("errNoLetters"), true); return; }
+      if (parsed.nums.length < letterCount) {
+        setStatus(tr("errShortKey", { n: parsed.nums.length, m: letterCount }), true);
+        return;
+      }
+    }
+    let stream;
+    if (byteMode) {
+      stream = Array.from(new TextEncoder().encode(src))
+        .map((b, i) => String.fromCharCode((b + parsed.nums[i]) % 256)).join("");
+      stream = MARK02 + "\n" + stream;
+    } else {
+      const withPos = $("pos").checked;
+      const table = symTable(withPos);
+      const parts = [], pairs = [];
+      let ni = 0, ri = 0, si = 0;
+      for (const ch of src) {
+        const up = ch.toUpperCase();
+        const abc = alphabetOf(up);
+        if (abc) {
+          const len = abc.length;
+          const k = parsed.nums[ni++] || 0;
+          let res = abc[((abc.indexOf(up) + k) % len + len) % len];
+          const b = parsed.rr ? parsed.rr[ri++] : undefined;
+          if (b === 1) res = up;
+          else if (b === 0) res = up.toLowerCase();
+          parts.push(res);
+          pairs.push(up + "→" + res + " (" + k + ")");
+        } else if (parsed.rsnas && table.includes(ch)) {
+          const len = table.length;
+          const k = parsed.rsnas[si++] || 0;
+          parts.push(table[((table.indexOf(ch) + k) % len + len) % len]);
+        } else {
+          parts.push(ch);
+        }
+      }
+      stream = parts.join("");
+      $("map").textContent = pairs.slice(0, 40).join("  ·  ") + (pairs.length > 40 ? "  ·  …" : "");
+    }
+    if ($("pos").checked) {
+      const cfg = parsed.pos || posInputs();
+      const fit = fitGrid(stream.length, cfg.loR, cfg.hiR, cfg.loP, cfg.hiP);
+      if (!fit) { setStatus(tr("errTooBig"), true); return; }
+      const sc = scatter([...stream], fit.R, fit.P);
+      $("out").value = sc.text;
+      $("key").value = wrapKey(parsed.nums, parsed.rr, parsed.rsnas,
+        { loR: fit.loR2, hiR: fit.hiR2, loP: fit.loP2, hiP: fit.hiP2, pairs: sc.coords });
+      const grown = fit.hiR2 > cfg.hiR || fit.hiP2 > cfg.hiP;
+      setStatus(tr("okEnc") + tr("okUsed", { n: stream.length }) +
+        (grown ? tr("gridGrown", { r: fit.R, c: fit.P }) : ""));
+    } else {
+      $("out").value = stream;
+      setStatus(tr("okEnc") + tr(byteMode ? "okUsedBytes" : "okUsed", { n: stream.length }));
+    }
+    return;
+  }
+
+  /* ---------- расшифровка ---------- */
+  const cipher = text;
+  const usePos = !!parsed.pos;
+  let chars;
+  if (usePos) {
+    chars = unscatter(cipher, parsed.pos);
+    if (chars === null) { setStatus(tr("errGrid"), true); return; }
+  } else {
+    chars = cipher.startsWith(MARK02) ? cipher.slice(MARK02.length).replace(/^\n/, "") : cipher;
+  }
+  let byteMode = false;
+  if (chars.startsWith(MARK02)) {
+    byteMode = true;
+    chars = chars.startsWith(MARK02 + "\n") ? chars.slice(MARK02.length + 1) : chars.slice(MARK02.length);
+  }
+  const r = processChars(chars, parsed, -1, byteMode);
+  if (r.error) { setStatus(tr(r.error), true); return; }
+  $("out").value = r.out;
+  $("map").textContent = (r.pairs || []).slice(0, 40).join("  ·  ");
+  setStatus(tr("okDec") + tr(byteMode ? "okUsedBytes" : "okUsed", { n: r.used }));
 }
 
-function showDecrypt(){
-  const r=decrypt();
-  if(r===undefined)return;
-  $("out").value=r;
-}
-
-$("modeA").addEventListener("click",()=>{mode="A";
-  $("modeA").classList.add("active");$("modeA").classList.remove("ghost");
-  $("modeB").classList.remove("active");$("modeB").classList.add("ghost");
-  setStatus("Режим INA-2027: по алфавитам (33+26)");});
-$("modeB").addEventListener("click",()=>{mode="B";
-  $("modeB").classList.add("active");$("modeB").classList.remove("ghost");
-  $("modeA").classList.remove("active");$("modeA").classList.add("ghost");
-  setStatus("Режим INA-2027-02: по байтам UTF-8, модуль 256");});
-
-$("gen").addEventListener("click",()=>{
-  const text=$("text").value;
-  if(!text){setStatus("Сначала введите текст — ключ делается под конкретное сообщение",true);return;}
-  const lo=parseInt($("min").value,10),hi=parseInt($("max").value,10);
-  const key=generateKey(text,isNaN(lo)?1:lo,isNaN(hi)?15:hi,$("posOn").checked);
-  $("key").value=key;
-  setStatus("Ключ сгенерирован. Секций RR/RSNAS"+($("posOn").checked?"/POS":"")+" хватит ровно под этот текст. Передавайте ключ НЕ вместе с шифровкой");
+$("mode1").addEventListener("click", () => { $("mode1").classList.add("on"); $("mode2").classList.remove("on"); });
+$("mode2").addEventListener("click", () => { $("mode2").classList.add("on"); $("mode1").classList.remove("on"); });
+$("pos").addEventListener("change", () => {
+  $("posRange").style.display = $("pos").checked ? "" : "none";
 });
 
-$("enc").addEventListener("click",encrypt);
-$("dec").addEventListener("click",showDecrypt);
-
-$("ex").addEventListener("click",()=>{
-  $("text").value="АРБУЗ";$("key").value="1 -3 2 5 -4";
-  $("out").value="";$("map").textContent="";
-  setStatus("Пример загружен: жмите «Зашифровать» — должно получиться БНГШД");
+$("gen").addEventListener("click", () => {
+  const text = $("text").value;
+  if (!text) { setStatus(tr("genFirst"), true); return; }
+  const min = parseInt($("min").value, 10), max = parseInt($("max").value, 10);
+  const useRR = $("rr").checked, useRS = $("rsnas").checked, usePos = $("pos").checked;
+  const byteMode = currentMode();
+  const g = generateKey(text, isNaN(min) ? 1 : min, isNaN(max) ? 15 : max, useRR, useRS, usePos, byteMode);
+  if (!g.nums.length) { setStatus(tr("genNoLetters"), true); return; }
+  let posSec = null, grid = null;
+  if (usePos) {
+    const cfg = posInputs();
+    const streamLen = byteMode ? new TextEncoder().encode(text).length : [...text].length;
+    grid = fitGrid(streamLen, cfg.loR, cfg.hiR, cfg.loP, cfg.hiP);
+    if (!grid) { setStatus(tr("errTooBig"), true); return; }
+    posSec = { loR: grid.loR2, hiR: grid.hiR2, loP: grid.loP2, hiP: grid.hiP2, pairs: [] };
+  }
+  $("key").value = wrapKey(g.nums, g.rr, g.rsnas, posSec);
+  const letterCount = [...text].filter(isLetter).length;
+  const symCount = useRS && !byteMode ? [...text].filter(ch => symTable(usePos).includes(ch)).length : 0;
+  const parts = [];
+  if (useRR && letterCount) parts.push(tr("genOkRR", { r: letterCount }));
+  if (symCount) parts.push(tr("genOkRS", { s: symCount }));
+  const msg = tr(byteMode ? "genOkBytes" : "genOk",
+    { n: g.nums.length, m: byteMode ? new TextEncoder().encode(text).length : letterCount, b: parts.join("") });
+  const grown = grid && (grid.hiR2 > posInputs().hiR || grid.hiP2 > posInputs().hiP);
+  setStatus(msg + (grown ? tr("gridGrown", { r: grid.R, c: grid.P }) : ""));
 });
 
-function copyText(str,okMsg){
-  const fallback=()=>{
-    const ta=document.createElement("textarea");
-    ta.value=str;ta.style.position="fixed";ta.style.opacity="0";
-    document.body.appendChild(ta);ta.select();
-    try{document.execCommand("copy");setStatus(okMsg);}
-    catch(e){setStatus("Браузер не дал скопировать — выделите и Ctrl+C вручную",true);}
+$("enc").addEventListener("click", () => run(+1));
+$("dec").addEventListener("click", () => run(-1));
+
+$("ex").addEventListener("click", () => {
+  $("text").value = "АРБУЗ";
+  $("key").value = "1 -3 2 5 -4";
+  $("out").value = "";
+  $("map").textContent = "";
+  setStatus(tr("exOk", { out: "БНГШД" }));
+});
+
+$("copy").addEventListener("click", () => {
+  if (!$("out").value) { setStatus(tr("copyNothing"), true); return; }
+  copyText($("out").value, tr("copyOk"));
+});
+$("copykey").addEventListener("click", () => {
+  if (!$("key").value.trim()) { setStatus(tr("keyNothing"), true); return; }
+  copyText($("key").value, tr("keyOk"));
+});
+$("swap").addEventListener("click", () => {
+  if (!$("out").value) { setStatus(tr("swapNothing"), true); return; }
+  $("text").value = $("out").value;
+  setStatus(tr("swapOk"));
+});
+
+function copyText(str, okMsg) {
+  const fallback = () => {
+    const ta = document.createElement("textarea");
+    ta.value = str;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); setStatus(okMsg); }
+    catch (e) { setStatus(tr("copyFail"), true); }
     ta.remove();
   };
-  if(navigator.clipboard&&navigator.clipboard.writeText)
-    navigator.clipboard.writeText(str).then(()=>setStatus(okMsg),fallback);
-  else fallback();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(str).then(() => setStatus(okMsg), fallback);
+  } else fallback();
 }
-$("copy").addEventListener("click",()=>{
-  if(!$("out").value){setStatus("Пока нечего копировать — результата ещё нет",true);return;}
-  copyText($("out").value,"Шифр скопирован. Ключ — отдельно!");
-});
-$("copykey").addEventListener("click",()=>{
-  if(!parseKey($("key").value).nums.length){setStatus("Ключ ещё не сгенерирован",true);return;}
-  copyText($("key").value,"Ключ скопирован. Помните: не вместе с шифровкой");
-});
-$("swap").addEventListener("click",()=>{
-  if(!$("out").value){setStatus("Пока нечего переносить",true);return;}
-  $("text").value=$("out").value;
-  setStatus("Результат перенесён в поле текста");
-});
 </script>
 </body>
 </html>
