@@ -71,3 +71,4 @@ Open `index.html` in any modern browser — that's it. Or serve it via GitHub Pa
 ## License
 
 MIT
+.
